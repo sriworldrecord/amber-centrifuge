@@ -9,6 +9,51 @@
 <body>
   <main class="game-container">
     <canvas id="gameCanvas"></canvas>
+
+    <!-- Main Menu Overlay -->
+    <section id="mainMenu" class="menu-overlay">
+      <div class="menu-card">
+        <p class="subtitle">FOSSILIZED CAVERN</p>
+        <h1 class="game-title">AMBER CENTRIFUGE</h1>
+        <p class="tagline">Spin the ancient resin core. Harness the golden glow.</p>
+
+        <nav class="menu-buttons">
+          <button id="playBtn" class="amber-btn primary">Play</button>
+          <button id="levelSelectBtn" class="amber-btn">Level Selection</button>
+          <button id="instructionsBtn" class="amber-btn">Instructions</button>
+        </nav>
+      </div>
+    </section>
+
+    <!-- Instructions Panel -->
+    <section id="instructionsPanel" class="menu-overlay hidden">
+      <div class="menu-card">
+        <h2 class="panel-title">Instructions</h2>
+        <ul class="instructions-list">
+          <li><strong>W / Up Arrow:</strong> Increase centrifuge spin speed</li>
+          <li><strong>S / Down Arrow:</strong> Decrease centrifuge spin speed</li>
+          <li><strong>Space:</strong> Pause / Resume rotation</li>
+          <li><strong>Esc:</strong> Return to Main Menu</li>
+        </ul>
+        <button id="instructionsBackBtn" class="amber-btn">Back</button>
+      </div>
+    </section>
+
+    <!-- Level Selection Panel -->
+    <section id="levelSelectPanel" class="menu-overlay hidden">
+      <div class="menu-card">
+        <h2 class="panel-title">Level Selection</h2>
+        <div class="level-grid">
+          <button class="amber-btn level-btn" data-level="1">1. Resin Hollow</button>
+          <button class="amber-btn level-btn" data-level="2">2. Fossil Vault</button>
+          <button class="amber-btn level-btn" data-level="3">3. Amber Core</button>
+        </div>
+        <button id="levelBackBtn" class="amber-btn">Back</button>
+      </div>
+    </section>
+
+    <!-- In-Game Menu Button -->
+    <button id="inGameMenuBtn" class="amber-btn small hidden">Menu</button>
   </main>
   <script src="game.js"></script>
 </body>

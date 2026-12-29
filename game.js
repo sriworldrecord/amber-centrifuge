@@ -47,6 +47,7 @@ const state = {
   embers: [],
   orbs: [],
   resinDrips: [],
+  resinBuildups: [],
   particles: [],
   feedbackTexts: [],
   ringFlash: { left: 0, right: 0, leftColor: "#ffcf6b", rightColor: "#ffcf6b" },
@@ -96,6 +97,7 @@ function resetLevelState(level = state.currentLevel) {
   state.shakeTime = 0;
   state.orbs = [];
   state.resinDrips = [];
+  state.resinBuildups = [];
   state.particles = [];
   state.feedbackTexts = [];
   state.ringFlash = { left: 0, right: 0, leftColor: "#ffcf6b", rightColor: "#ffcf6b" };
@@ -187,7 +189,21 @@ function setupInput() {
     state.pointer.y = e.clientY;
 
     // Clicking an orb, hazard, or resin drip in-game: refine/deflect/clear it!
+    // Clicking a resin buildup chips it away!
     if (state.screen === "playing") {
+      for (let i = state.resinBuildups.length - 1; i >= 0; i--) {
+        const b = state.resinBuildups[i];
+        const dx = b.x - e.clientX;
+        const dy = b.y - e.clientY;
+        if (dx * dx + dy * dy <= (b.r + 16) * (b.r + 16)) {
+          spawnParticles(b.x, b.y, "#d97706", 10);
+          addFeedback(b.x, b.y - 10, "RESIN CHIPPED!", "#fbbf24");
+          state.score += 10;
+          state.resinBuildups.splice(i, 1);
+          return;
+        }
+      }
+
       for (let i = state.resinDrips.length - 1; i >= 0; i--) {
         const drip = state.resinDrips[i];
         const dx = drip.x - e.clientX;
@@ -458,6 +474,12 @@ function update(dt) {
     const distRight = Math.hypot(orb.x - (cx + drumOffset), orb.y - cy);
 
     if (distLeft <= collectorR) {
+      if (state.resinBuildups.some((b) => b.target === "drumA")) {
+        addFeedback(orb.x, orb.y - 12, "OBSTRUCTED BY RESIN!", "#f59e0b");
+        orb.vx = -orb.vx * 0.85;
+        orb.vy = -orb.vy * 0.85;
+        continue;
+      }
       if (state.currentLevel >= 2 && Math.abs(state.drumSpin) < 0.8) {
         state.ringFlash.left = 0.25;
         state.ringFlash.leftColor = "#f59e0b";
@@ -487,6 +509,12 @@ function update(dt) {
     }
 
     if (distRight <= collectorR) {
+      if (state.resinBuildups.some((b) => b.target === "drumB")) {
+        addFeedback(orb.x, orb.y - 12, "OBSTRUCTED BY RESIN!", "#f59e0b");
+        orb.vx = -orb.vx * 0.85;
+        orb.vy = -orb.vy * 0.85;
+        continue;
+      }
       if (state.currentLevel >= 2 && Math.abs(state.drumSpin) < 0.8) {
         state.ringFlash.right = 0.25;
         state.ringFlash.rightColor = "#f59e0b";
@@ -545,6 +573,7 @@ function update(dt) {
     if (Math.hypot(drip.x - cx, drip.y - cy) <= radius * 0.45) {
       hitHazard = true;
       state.spinSpeed = Math.max(0.4, state.spinSpeed * 0.6);
+      state.resinBuildups.push({ x: cx, y: cy, r: 22, life: 5, maxLife: 5, target: "core" });
       addFeedback(drip.x, drip.y - 12, "RESIN JAM!", "#ef4444");
     }
 
@@ -554,6 +583,7 @@ function update(dt) {
         if (Math.hypot(drip.x - cap.x, drip.y - cap.y) <= drip.r + cap.r) {
           hitHazard = true;
           state.spinSpeed = Math.max(0.4, state.spinSpeed * 0.7);
+          state.resinBuildups.push({ x: cap.x, y: cap.y, r: 16, life: 4.5, maxLife: 4.5, target: "core" });
           addFeedback(drip.x, drip.y - 12, "ROTOR GUMMED!", "#ef4444");
           break;
         }
@@ -567,6 +597,9 @@ function update(dt) {
       if (hitLeftDrum || hitRightDrum) {
         hitHazard = true;
         state.drumSpin = 0;
+        const target = hitLeftDrum ? "drumA" : "drumB";
+        const bx = hitLeftDrum ? cx - drumOffset : cx + drumOffset;
+        state.resinBuildups.push({ x: bx, y: cy, r: drumRadius * 0.75, life: 5, maxLife: 5, target });
         addFeedback(drip.x, drip.y - 12, "DRUM GUMMED!", "#ef4444");
       }
     }
@@ -581,6 +614,15 @@ function update(dt) {
 
     if (drip.y > state.height + 20) {
       state.resinDrips.splice(i, 1);
+    }
+  }
+
+  // Update hardened resin buildups
+  for (let i = state.resinBuildups.length - 1; i >= 0; i--) {
+    const b = state.resinBuildups[i];
+    b.life -= dt;
+    if (b.life <= 0) {
+      state.resinBuildups.splice(i, 1);
     }
   }
 
@@ -1090,6 +1132,20 @@ function render() {
     ctx.quadraticCurveTo(drip.r, 0, 0, drip.r);
     ctx.quadraticCurveTo(-drip.r, 0, 0, -drip.r * 1.4);
     ctx.fill();
+    ctx.restore();
+  }
+
+  // Hardened resin buildups (visual hardening & temporary obstruction)
+  for (const b of state.resinBuildups) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(0.9, (b.life / b.maxLife) + 0.25);
+    ctx.fillStyle = "#78350f";
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 

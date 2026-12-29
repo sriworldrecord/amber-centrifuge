@@ -44,6 +44,8 @@ const state = {
   embers: [],
   orbs: [],
   particles: [],
+  feedbackTexts: [],
+  ringFlash: { left: 0, right: 0, leftColor: "#ffcf6b", rightColor: "#ffcf6b" },
 };
 
 function initEmbers() {
@@ -87,6 +89,8 @@ function resetLevelState(level = state.currentLevel) {
   state.shakeTime = 0;
   state.orbs = [];
   state.particles = [];
+  state.feedbackTexts = [];
+  state.ringFlash = { left: 0, right: 0, leftColor: "#ffcf6b", rightColor: "#ffcf6b" };
 }
 
 function startGame(level = state.currentLevel) {
@@ -198,6 +202,17 @@ function setupInput() {
   });
 }
 
+function addFeedback(x, y, text, color) {
+  state.feedbackTexts.push({
+    x,
+    y,
+    text,
+    color,
+    life: 0.9,
+    maxLife: 0.9,
+  });
+}
+
 function spawnParticles(x, y, color, count = 10) {
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
@@ -281,6 +296,8 @@ function update(dt) {
   state.elapsed += dt;
   state.timeRemaining = Math.max(0, state.timeRemaining - dt);
   if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+  if (state.ringFlash.left > 0) state.ringFlash.left = Math.max(0, state.ringFlash.left - dt);
+  if (state.ringFlash.right > 0) state.ringFlash.right = Math.max(0, state.ringFlash.right - dt);
 
   if (state.keys.has("ArrowUp") || state.keys.has("KeyW")) {
     state.spinSpeed = Math.min(8, state.spinSpeed + 2.5 * dt);
@@ -398,6 +415,52 @@ function update(dt) {
       continue;
     }
 
+    // Check outer collector rings around DRUM A (left = light) & DRUM B (right = heavy)
+    const drumOffset = radius * 1.45;
+    const collectorR = radius * 0.48;
+    const distLeft = Math.hypot(orb.x - (cx - drumOffset), orb.y - cy);
+    const distRight = Math.hypot(orb.x - (cx + drumOffset), orb.y - cy);
+
+    if (distLeft <= collectorR) {
+      if (orb.type === "amber" && orb.density <= 1.1) {
+        state.score += (orb.points || 10) + 10;
+        state.oreCollected++;
+        state.ringFlash.left = 0.35;
+        state.ringFlash.leftColor = "#4ade80";
+        addFeedback(orb.x, orb.y - 12, `+${(orb.points || 10) + 10} LIGHT RING!`, "#4ade80");
+        spawnParticles(orb.x, orb.y, "#4ade80", 12);
+      } else {
+        state.integrity = Math.max(0, state.integrity - 1);
+        state.shakeTime = 0.25;
+        state.ringFlash.left = 0.35;
+        state.ringFlash.leftColor = "#ef4444";
+        addFeedback(orb.x, orb.y - 12, "WRONG RING!", "#ef4444");
+        spawnParticles(orb.x, orb.y, "#ef4444", 12);
+      }
+      state.orbs.splice(i, 1);
+      continue;
+    }
+
+    if (distRight <= collectorR) {
+      if (orb.type === "amber" && orb.density > 1.1) {
+        state.score += (orb.points || 15) + 10;
+        state.oreCollected++;
+        state.ringFlash.right = 0.35;
+        state.ringFlash.rightColor = "#4ade80";
+        addFeedback(orb.x, orb.y - 12, `+${(orb.points || 15) + 10} HEAVY RING!`, "#4ade80");
+        spawnParticles(orb.x, orb.y, "#4ade80", 12);
+      } else {
+        state.integrity = Math.max(0, state.integrity - 1);
+        state.shakeTime = 0.25;
+        state.ringFlash.right = 0.35;
+        state.ringFlash.rightColor = "#ef4444";
+        addFeedback(orb.x, orb.y - 12, orb.type === "hazard" ? "SLAG CONTAMINATION!" : "WRONG RING!", "#ef4444");
+        spawnParticles(orb.x, orb.y, "#ef4444", 12);
+      }
+      state.orbs.splice(i, 1);
+      continue;
+    }
+
     // Remove off-screen orbs
     if (orb.x < -40 || orb.x > state.width + 40 || orb.y < -40 || orb.y > state.height + 40) {
       state.orbs.splice(i, 1);
@@ -411,6 +474,14 @@ function update(dt) {
     p.y += p.vy * dt;
     p.life -= dt;
     if (p.life <= 0) state.particles.splice(i, 1);
+  }
+
+  // Update floating feedback texts
+  for (let i = state.feedbackTexts.length - 1; i >= 0; i--) {
+    const fb = state.feedbackTexts[i];
+    fb.y -= 28 * dt;
+    fb.life -= dt;
+    if (fb.life <= 0) state.feedbackTexts.splice(i, 1);
   }
 
   // Check win/loss state
@@ -672,8 +743,30 @@ function drawCentrifugeMachinery(cx, cy, radius) {
   ctx.stroke();
 
   // Two connected density drums driven by player drum controls + idle rotation
-  drawDensityDrum(cx - drumOffset, cy, drumRadius, state.centrifugeAngle * 0.5 + state.drumAngle, "DRUM A");
-  drawDensityDrum(cx + drumOffset, cy, drumRadius, -state.centrifugeAngle * 0.5 - state.drumAngle, "DRUM B");
+  drawDensityDrum(cx - drumOffset, cy, drumRadius, state.centrifugeAngle * 0.5 + state.drumAngle, "DRUM A (LIGHT)");
+  drawDensityDrum(cx + drumOffset, cy, drumRadius, -state.centrifugeAngle * 0.5 - state.drumAngle, "DRUM B (HEAVY)");
+
+  // Outer collector ring flash feedback
+  if (state.ringFlash.left > 0) {
+    ctx.save();
+    ctx.strokeStyle = state.ringFlash.leftColor;
+    ctx.lineWidth = 5;
+    ctx.globalAlpha = state.ringFlash.left / 0.35;
+    ctx.beginPath();
+    ctx.arc(cx - drumOffset, cy, drumRadius + 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (state.ringFlash.right > 0) {
+    ctx.save();
+    ctx.strokeStyle = state.ringFlash.rightColor;
+    ctx.lineWidth = 5;
+    ctx.globalAlpha = state.ringFlash.right / 0.35;
+    ctx.beginPath();
+    ctx.arc(cx + drumOffset, cy, drumRadius + 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Outer collector ring (segmented rotating ring)
   ctx.save();
@@ -817,6 +910,17 @@ function render() {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+
+  // Floating success/failure feedback text
+  for (const fb of state.feedbackTexts) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, fb.life / fb.maxLife);
+    ctx.fillStyle = fb.color;
+    ctx.font = "bold 14px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(fb.text, fb.x, fb.y);
+    ctx.restore();
+  }
   ctx.restore();
 
   // HUD & state overlays

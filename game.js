@@ -196,6 +196,13 @@ function spawnParticles(x, y, color, count = 10) {
   }
 }
 
+const ORE_TYPES = [
+  { name: "amber", color: "#ffcf6b", glow: "#ff9900", shape: "circle", density: 0.8, type: "amber", points: 10, r: 9 },
+  { name: "quartz", color: "#fde68a", glow: "#fbbf24", shape: "diamond", density: 1.1, type: "amber", points: 15, r: 10 },
+  { name: "pyrite", color: "#f59e0b", glow: "#d97706", shape: "hex", density: 1.4, type: "amber", points: 20, r: 10 },
+  { name: "slag", color: "#8b5cf6", glow: "#ef4444", shape: "triangle", density: 1.6, type: "hazard", points: 5, r: 11 },
+];
+
 function spawnOrb() {
   const cx = state.width / 2;
   const cy = state.height * 0.47;
@@ -208,16 +215,29 @@ function spawnOrb() {
   const y = spawnFromTop ? state.height * 0.14 : state.height * 0.72;
 
   const angle = Math.atan2(cy - y, cx - x);
-  const speed = 75 + state.currentLevel * 20 + Math.random() * 40;
-  const isHazard = Math.random() < Math.min(0.45, 0.2 + state.currentLevel * 0.06);
+  const hazardChance = Math.min(0.4, 0.2 + state.currentLevel * 0.05);
+  const oreDef =
+    Math.random() < hazardChance
+      ? ORE_TYPES[3]
+      : ORE_TYPES[Math.floor(Math.random() * 3)];
+
+  // Lighter density ores move faster; heavier ores have more inertia
+  const baseSpeed = 75 + state.currentLevel * 20 + Math.random() * 35;
+  const speed = baseSpeed / Math.sqrt(oreDef.density);
 
   state.orbs.push({
     x,
     y,
     vx: Math.cos(angle) * speed,
     vy: Math.sin(angle) * speed,
-    r: isHazard ? 11 : 9,
-    type: isHazard ? "hazard" : "amber",
+    r: oreDef.r,
+    type: oreDef.type,
+    color: oreDef.color,
+    glow: oreDef.glow,
+    shape: oreDef.shape,
+    density: oreDef.density,
+    points: oreDef.points,
+    rot: Math.random() * Math.PI * 2,
   });
 }
 
@@ -279,8 +299,20 @@ function update(dt) {
   // Move orbs & check collisions
   for (let i = state.orbs.length - 1; i >= 0; i--) {
     const orb = state.orbs[i];
+
+    // Subtle centrifugal swirl when inside outer centrifuge radius
+    const dxCenter = orb.x - cx;
+    const dyCenter = orb.y - cy;
+    const distCenter = Math.hypot(dxCenter, dyCenter);
+    if (distCenter < radius * 1.35 && distCenter > 1) {
+      const swirl = (state.spinSpeed * 18) / orb.density;
+      orb.x += (-dyCenter / distCenter) * swirl * dt;
+      orb.y += (dxCenter / distCenter) * swirl * dt;
+    }
+
     orb.x += orb.vx * dt;
     orb.y += orb.vy * dt;
+    orb.rot += (1.5 / orb.density) * dt;
 
     let hit = false;
     for (const cap of capsules) {
@@ -290,9 +322,9 @@ function update(dt) {
       if (dx * dx + dy * dy <= minDist * minDist) {
         hit = true;
         if (orb.type === "amber") {
-          state.score += 10;
+          state.score += orb.points || 10;
           state.oreCollected++;
-          spawnParticles(orb.x, orb.y, "#ffcf6b", 12);
+          spawnParticles(orb.x, orb.y, orb.color || "#ffcf6b", 12);
         } else {
           state.integrity--;
           state.shakeTime = 0.25;
@@ -694,14 +726,43 @@ function render() {
   drawOreContainers(width, height);
   drawCentrifugeMachinery(cx, cy, radius);
 
-  // Orbs & hazards
+  // Orbs & hazards (mixed shapes, colors, and densities)
   for (const orb of state.orbs) {
     ctx.save();
-    ctx.fillStyle = orb.type === "amber" ? "#ffcf6b" : "#8b5cf6";
-    ctx.shadowColor = orb.type === "amber" ? "#ff9900" : "#ef4444";
+    ctx.translate(orb.x, orb.y);
+    ctx.rotate(orb.rot || 0);
+    ctx.fillStyle = orb.color || (orb.type === "amber" ? "#ffcf6b" : "#8b5cf6");
+    ctx.shadowColor = orb.glow || (orb.type === "amber" ? "#ff9900" : "#ef4444");
     ctx.shadowBlur = 12;
+
     ctx.beginPath();
-    ctx.arc(orb.x, orb.y, orb.r, 0, Math.PI * 2);
+    if (orb.shape === "diamond") {
+      ctx.moveTo(0, -orb.r);
+      ctx.lineTo(orb.r, 0);
+      ctx.lineTo(0, orb.r);
+      ctx.lineTo(-orb.r, 0);
+      ctx.closePath();
+    } else if (orb.shape === "hex") {
+      for (let s = 0; s < 6; s++) {
+        const a = (s * Math.PI) / 3;
+        const px = Math.cos(a) * orb.r;
+        const py = Math.sin(a) * orb.r;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    } else if (orb.shape === "triangle") {
+      for (let s = 0; s < 3; s++) {
+        const a = (s * Math.PI * 2) / 3 - Math.PI / 2;
+        const px = Math.cos(a) * orb.r;
+        const py = Math.sin(a) * orb.r;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    } else {
+      ctx.arc(0, 0, orb.r, 0, Math.PI * 2);
+    }
     ctx.fill();
     ctx.restore();
   }

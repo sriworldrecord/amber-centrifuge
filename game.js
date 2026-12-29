@@ -18,6 +18,7 @@ const levelButtons = document.querySelectorAll(".level-btn");
 const state = {
   screen: "menu", // "menu" | "playing" | "paused" | "gameover" | "victory"
   currentLevel: 1,
+  unlockedLevel: Number(localStorage.getItem("amberCentrifugeUnlockedLevel")) || 1,
   width: 0,
   height: 0,
   lastTime: 0,
@@ -122,16 +123,33 @@ function restartGame() {
   state.screen = "playing";
 }
 
+function updateLevelSelectUI() {
+  levelButtons.forEach((btn) => {
+    const level = Number(btn.dataset.level) || 1;
+    const locked = level > state.unlockedLevel;
+    btn.disabled = locked;
+    btn.style.opacity = locked ? "0.45" : "1";
+    btn.style.cursor = locked ? "not-allowed" : "pointer";
+    const baseText = btn.textContent.replace(" 🔒", "");
+    btn.textContent = locked ? `${baseText} 🔒` : baseText;
+  });
+}
+
 function returnToMenu() {
   state.screen = "menu";
   inGameMenuBtn.classList.add("hidden");
+  updateLevelSelectUI();
   showOverlay(mainMenu);
 }
 
 function setupUI() {
+  updateLevelSelectUI();
   playBtn.addEventListener("click", () => startGame(state.currentLevel));
   instructionsBtn.addEventListener("click", () => showOverlay(instructionsPanel));
-  levelSelectBtn.addEventListener("click", () => showOverlay(levelSelectPanel));
+  levelSelectBtn.addEventListener("click", () => {
+    updateLevelSelectUI();
+    showOverlay(levelSelectPanel);
+  });
   instructionsBackBtn.addEventListener("click", () => showOverlay(mainMenu));
   levelBackBtn.addEventListener("click", () => showOverlay(mainMenu));
   inGameMenuBtn.addEventListener("click", returnToMenu);
@@ -139,7 +157,9 @@ function setupUI() {
   levelButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const level = Number(btn.dataset.level) || 1;
-      startGame(level);
+      if (level <= state.unlockedLevel) {
+        startGame(level);
+      }
     });
   });
 }
@@ -667,6 +687,11 @@ function update(dt) {
     state.screen = "gameover";
   } else if (state.oreCollected >= state.oreTarget) {
     state.screen = "victory";
+    const nextLevel = Math.min(3, state.currentLevel + 1);
+    if (nextLevel > state.unlockedLevel) {
+      state.unlockedLevel = nextLevel;
+      localStorage.setItem("amberCentrifugeUnlockedLevel", String(state.unlockedLevel));
+    }
   }
 }
 

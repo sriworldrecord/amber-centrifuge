@@ -40,11 +40,13 @@ const state = {
   timeRemaining: 120, // 2-minute timer
   resinDripsEnabled: false,
   spawnTimer: 0,
+  dripTimer: 0,
   shakeTime: 0,
   keys: new Set(),
   pointer: { x: 0, y: 0, down: false },
   embers: [],
   orbs: [],
+  resinDrips: [],
   particles: [],
   feedbackTexts: [],
   ringFlash: { left: 0, right: 0, leftColor: "#ffcf6b", rightColor: "#ffcf6b" },
@@ -90,8 +92,10 @@ function resetLevelState(level = state.currentLevel) {
   state.timeRemaining = 120; // 2-minute timer
   state.resinDripsEnabled = level > 1; // No active resin drips in Level 1
   state.spawnTimer = 0;
+  state.dripTimer = 0;
   state.shakeTime = 0;
   state.orbs = [];
+  state.resinDrips = [];
   state.particles = [];
   state.feedbackTexts = [];
   state.ringFlash = { left: 0, right: 0, leftColor: "#ffcf6b", rightColor: "#ffcf6b" };
@@ -182,8 +186,21 @@ function setupInput() {
     state.pointer.x = e.clientX;
     state.pointer.y = e.clientY;
 
-    // Clicking an orb or hazard in-game: refine/deflect it!
+    // Clicking an orb, hazard, or resin drip in-game: refine/deflect/clear it!
     if (state.screen === "playing") {
+      for (let i = state.resinDrips.length - 1; i >= 0; i--) {
+        const drip = state.resinDrips[i];
+        const dx = drip.x - e.clientX;
+        const dy = drip.y - e.clientY;
+        if (dx * dx + dy * dy <= (drip.r + 16) * (drip.r + 16)) {
+          spawnParticles(drip.x, drip.y, "#fbbf24", 10);
+          addFeedback(drip.x, drip.y - 10, "+10 DRIP CLEARED!", "#fbbf24");
+          state.score += 10;
+          state.resinDrips.splice(i, 1);
+          return;
+        }
+      }
+
       for (let i = state.orbs.length - 1; i >= 0; i--) {
         const orb = state.orbs[i];
         const dx = orb.x - e.clientX;
@@ -243,6 +260,18 @@ const ORE_TYPES = [
   { name: "pyrite", color: "#f59e0b", glow: "#d97706", shape: "hex", density: 1.4, type: "amber", points: 20, r: 10 },
   { name: "slag", color: "#8b5cf6", glow: "#ef4444", shape: "triangle", density: 1.6, type: "hazard", points: 5, r: 11 },
 ];
+
+function spawnResinDrip() {
+  const cx = state.width / 2;
+  const x = cx + (Math.random() - 0.5) * state.width * 0.55;
+  state.resinDrips.push({
+    x,
+    y: state.height * 0.13,
+    vy: 65 + state.currentLevel * 18 + Math.random() * 30,
+    r: 10,
+    hardened: 0, // 0 = liquid, 1 = hardened
+  });
+}
 
 function spawnOrb() {
   const cx = state.width / 2;
@@ -473,6 +502,37 @@ function update(dt) {
     // Remove off-screen orbs
     if (orb.x < -40 || orb.x > state.width + 40 || orb.y < -40 || orb.y > state.height + 40) {
       state.orbs.splice(i, 1);
+    }
+  }
+
+  // Spawn moving hardening resin drips (Level 2+)
+  if (state.resinDripsEnabled) {
+    state.dripTimer -= dt;
+    if (state.dripTimer <= 0) {
+      spawnResinDrip();
+      state.dripTimer = Math.max(0.9, 2.4 - state.currentLevel * 0.45);
+    }
+  }
+
+  // Move resin drips & check centrifuge collision
+  for (let i = state.resinDrips.length - 1; i >= 0; i--) {
+    const drip = state.resinDrips[i];
+    drip.y += drip.vy * dt;
+    drip.hardened = Math.min(1, drip.hardened + 0.35 * dt);
+
+    const distCore = Math.hypot(drip.x - cx, drip.y - cy);
+    if (distCore <= radius * 0.45) {
+      state.integrity = Math.max(0, state.integrity - 1);
+      state.spinSpeed = Math.max(0.4, state.spinSpeed * 0.65);
+      state.shakeTime = 0.25;
+      addFeedback(drip.x, drip.y - 12, "RESIN JAM!", "#ef4444");
+      spawnParticles(drip.x, drip.y, "#92400e", 14);
+      state.resinDrips.splice(i, 1);
+      continue;
+    }
+
+    if (drip.y > state.height + 20) {
+      state.resinDrips.splice(i, 1);
     }
   }
 
@@ -906,6 +966,21 @@ function render() {
     } else {
       ctx.arc(0, 0, orb.r, 0, Math.PI * 2);
     }
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Moving hardening resin drips (Level 2+)
+  for (const drip of state.resinDrips) {
+    ctx.save();
+    ctx.translate(drip.x, drip.y);
+    ctx.fillStyle = drip.hardened > 0.6 ? "#92400e" : "#f59e0b";
+    ctx.shadowColor = drip.hardened > 0.6 ? "#78350f" : "#fbbf24";
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(0, -drip.r * 1.4);
+    ctx.quadraticCurveTo(drip.r, 0, 0, drip.r);
+    ctx.quadraticCurveTo(-drip.r, 0, 0, -drip.r * 1.4);
     ctx.fill();
     ctx.restore();
   }

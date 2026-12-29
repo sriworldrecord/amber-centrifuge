@@ -105,10 +105,10 @@ const state = {
   centrifugeActivations: 0,
   conveyorFlash: 0,
   score: 0,
-  integrity: 3,
-  maxIntegrity: 3,
+  integrity: 5,
+  maxIntegrity: 5,
   oreCollected: 0,
-  oreTarget: 15,
+  oreTarget: 8,
   lightCollected: 0,
   heavyCollected: 0,
   timeRemaining: 120, // 2-minute timer
@@ -164,7 +164,7 @@ function resetLevelState(level = state.currentLevel) {
   state.score = 0;
   state.integrity = state.maxIntegrity;
   state.oreCollected = 0;
-  state.oreTarget = 10 + level * 5;
+  state.oreTarget = level === 1 ? 8 : 12;
   state.lightCollected = 0;
   state.heavyCollected = 0;
   state.timeRemaining = 120; // 2-minute timer
@@ -484,11 +484,20 @@ function update(dt) {
   state.centrifugeAngle += state.spinSpeed * dt;
   state.conveyorOffset = (state.conveyorOffset + 45 * state.conveyorDir * dt + 24) % 24;
 
-  // Spawn orbs
+  // Spawn orbs at a relaxed pace
   state.spawnTimer -= dt;
   if (state.spawnTimer <= 0) {
     spawnOrb();
-    state.spawnTimer = Math.max(0.45, 1.3 - state.currentLevel * 0.18);
+    state.spawnTimer = level === 1 ? 1.5 : 1.25;
+  }
+
+  // Spawn moving hardening resin drips at a gentle pace (Level 2+)
+  if (state.resinDripsEnabled) {
+    state.dripTimer -= dt;
+    if (state.dripTimer <= 0) {
+      spawnResinDrip();
+      state.dripTimer = 2.6 + Math.random() * 1.4;
+    }
   }
 
   const cx = state.width / 2;
@@ -587,76 +596,48 @@ function update(dt) {
     const distRight = Math.hypot(orb.x - (cx + drumOffset), orb.y - cy);
 
     if (distLeft <= collectorR) {
-      if (state.resinBuildups.some((b) => b.target === "drumA")) {
-        addFeedback(orb.x, orb.y - 12, "OBSTRUCTED BY RESIN!", "#f59e0b");
-        orb.vx = -orb.vx * 0.85;
-        orb.vy = -orb.vy * 0.85;
-        continue;
-      }
-      if (state.currentLevel >= 2 && Math.abs(state.drumSpin) < 0.8) {
-        state.ringFlash.left = 0.25;
-        state.ringFlash.leftColor = "#f59e0b";
-        addFeedback(orb.x, orb.y - 12, "SPIN DRUMS FASTER!", "#f59e0b");
-        orb.vx = -orb.vx * 0.8;
-        orb.vy = -orb.vy * 0.8;
-        continue;
-      }
-      if (orb.type === "amber" && orb.density <= 1.1) {
-        state.score += (orb.points || 10) + 10;
+      if (orb.type === "amber") {
+        state.score += 20;
         state.oreCollected++;
         state.lightCollected++;
         playSfx("collect");
         triggerCentrifugeActivation(cx, cy, radius);
         state.ringFlash.left = 0.35;
         state.ringFlash.leftColor = "#4ade80";
-        addFeedback(orb.x, orb.y - 12, `+${(orb.points || 10) + 10} LIGHT RING!`, "#4ade80");
-        spawnParticles(orb.x, orb.y, "#4ade80", 12);
+        addFeedback(orb.x, orb.y - 12, "+20 COLLECTED!", "#4ade80");
+        spawnParticles(orb.x, orb.y, "#4ade80", 10);
       } else {
         state.integrity = Math.max(0, state.integrity - 1);
-        state.shakeTime = 0.25;
+        state.shakeTime = 0.2;
         playSfx("error");
         state.ringFlash.left = 0.35;
         state.ringFlash.leftColor = "#ef4444";
-        addFeedback(orb.x, orb.y - 12, "WRONG RING!", "#ef4444");
-        spawnParticles(orb.x, orb.y, "#ef4444", 12);
+        addFeedback(orb.x, orb.y - 12, "SLAG!", "#ef4444");
+        spawnParticles(orb.x, orb.y, "#ef4444", 10);
       }
       state.orbs.splice(i, 1);
       continue;
     }
 
     if (distRight <= collectorR) {
-      if (state.resinBuildups.some((b) => b.target === "drumB")) {
-        addFeedback(orb.x, orb.y - 12, "OBSTRUCTED BY RESIN!", "#f59e0b");
-        orb.vx = -orb.vx * 0.85;
-        orb.vy = -orb.vy * 0.85;
-        continue;
-      }
-      if (state.currentLevel >= 2 && Math.abs(state.drumSpin) < 0.8) {
-        state.ringFlash.right = 0.25;
-        state.ringFlash.rightColor = "#f59e0b";
-        addFeedback(orb.x, orb.y - 12, "SPIN DRUMS FASTER!", "#f59e0b");
-        orb.vx = -orb.vx * 0.8;
-        orb.vy = -orb.vy * 0.8;
-        continue;
-      }
-      if (orb.type === "amber" && orb.density > 1.1) {
-        state.score += (orb.points || 15) + 10;
+      if (orb.type === "amber") {
+        state.score += 20;
         state.oreCollected++;
         state.heavyCollected++;
         playSfx("collect");
         triggerCentrifugeActivation(cx, cy, radius);
         state.ringFlash.right = 0.35;
         state.ringFlash.rightColor = "#4ade80";
-        addFeedback(orb.x, orb.y - 12, `+${(orb.points || 15) + 10} HEAVY RING!`, "#4ade80");
-        spawnParticles(orb.x, orb.y, "#4ade80", 12);
+        addFeedback(orb.x, orb.y - 12, "+20 COLLECTED!", "#4ade80");
+        spawnParticles(orb.x, orb.y, "#4ade80", 10);
       } else {
         state.integrity = Math.max(0, state.integrity - 1);
-        state.shakeTime = 0.25;
+        state.shakeTime = 0.2;
         playSfx("error");
         state.ringFlash.right = 0.35;
         state.ringFlash.rightColor = "#ef4444";
-        addFeedback(orb.x, orb.y - 12, orb.type === "hazard" ? "SLAG CONTAMINATION!" : "WRONG RING!", "#ef4444");
-        spawnParticles(orb.x, orb.y, "#ef4444", 12);
+        addFeedback(orb.x, orb.y - 12, "SLAG!", "#ef4444");
+        spawnParticles(orb.x, orb.y, "#ef4444", 10);
       }
       state.orbs.splice(i, 1);
       continue;
@@ -1298,36 +1279,27 @@ function render() {
   }
   ctx.restore();
 
-  // HUD & state overlays
+  // HUD & state overlays (clean & minimal)
   if (state.screen !== "menu") {
     const mins = Math.floor(state.timeRemaining / 60);
     const secs = Math.floor(state.timeRemaining % 60)
       .toString()
       .padStart(2, "0");
-    const remaining = Math.max(0, state.oreTarget - state.oreCollected);
     const pct = Math.min(100, Math.round((state.oreCollected / Math.max(1, state.oreTarget)) * 100));
 
     ctx.fillStyle = "rgba(247, 200, 115, 0.95)";
-    ctx.font = "bold 14px monospace";
+    ctx.font = "bold 15px monospace";
     ctx.fillText(
-      `LEVEL ${state.currentLevel} | TIME: ${mins}:${secs} | COLLECTED: ${state.oreCollected} | REMAINING: ${remaining} | SCORE: ${state.score} | INTEGRITY: ${"♦".repeat(Math.max(0, state.integrity))}`,
+      `LEVEL ${state.currentLevel}  |  TIME: ${mins}:${secs}  |  ORE: ${state.oreCollected}/${state.oreTarget}  |  ${"♥".repeat(Math.max(0, state.integrity))}`,
       20,
-      28
+      30
     );
 
-    ctx.fillStyle = "rgba(230, 190, 131, 0.9)";
-    ctx.font = "13px monospace";
-    ctx.fillText(
-      `OBJECTIVE: Separate ${state.oreTarget} mixed ores into Light (Drum A) & Heavy (Drum B) rings`,
-      20,
-      48
-    );
-
-    // Separation progress bar
+    // Simple progress bar
     const barX = 20;
-    const barY = 58;
-    const barW = 260;
-    const barH = 12;
+    const barY = 42;
+    const barW = 220;
+    const barH = 10;
     const progress = Math.min(1, state.oreCollected / Math.max(1, state.oreTarget));
     ctx.fillStyle = "rgba(43, 25, 11, 0.85)";
     ctx.fillRect(barX, barY, barW, barH);
@@ -1339,24 +1311,12 @@ function render() {
 
     ctx.fillStyle = "#ffcf6b";
     ctx.font = "12px monospace";
-    ctx.fillText(`${pct}%`, barX + barW + 10, barY + 10);
+    ctx.fillText(`${pct}%`, barX + barW + 8, barY + 9);
 
-    ctx.fillStyle = "rgba(247, 200, 115, 0.75)";
+    // Subtle bottom control hint
+    ctx.fillStyle = "rgba(247, 200, 115, 0.65)";
     ctx.font = "12px monospace";
-    const drumSpeedLabel = Math.abs(state.drumSpin).toFixed(1);
-    const drumStatus = state.currentLevel >= 2 && Math.abs(state.drumSpin) < 0.8 ? "LOW" : "OPTIMAL";
-    const convStatus = state.conveyorDir === 1 ? "FORWARD (▶▶)" : "REVERSED (◀◀)";
-    const reversalCount = Math.floor(state.centrifugeActivations / 3);
-    ctx.fillText(
-      `Controls: [W/S] Rotor | [A/D or Drag/Wheel] Drums (${drumSpeedLabel} ${drumStatus}) | CONVEYOR: ${convStatus}`,
-      20,
-      88
-    );
-    ctx.fillText(
-      `ACTIVATIONS: ${state.centrifugeActivations} | REVERSALS: ${reversalCount} | RESIN DRIPS: ${state.resinDrips.length} | BUILDUPS: ${state.resinBuildups.length}`,
-      20,
-      106
-    );
+    ctx.fillText(`[A/D or Drag] Spin Drums  |  [Click] Collect/Clear  |  [Space] Pause  |  [R] Restart`, 20, height - 16);
 
     if (state.screen === "paused" || state.screen === "gameover" || state.screen === "victory") {
       ctx.fillStyle = "rgba(10, 5, 2, 0.78)";

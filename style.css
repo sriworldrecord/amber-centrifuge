@@ -114,8 +114,14 @@ body {
   box-shadow: 0 0 16px rgba(247, 173, 59, 0.35);
 }
 
-.amber-btn:active {
+.amber-btn:active:not(:disabled) {
   transform: translateY(0);
+}
+
+.amber-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 .amber-btn.primary {

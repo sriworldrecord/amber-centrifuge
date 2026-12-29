@@ -16,7 +16,7 @@ const inGameMenuBtn = document.getElementById("inGameMenuBtn");
 const levelButtons = document.querySelectorAll(".level-btn");
 
 const state = {
-  screen: "menu", // "menu" | "playing"
+  screen: "menu", // "menu" | "playing" | "paused" | "gameover" | "victory"
   currentLevel: 1,
   width: 0,
   height: 0,
@@ -26,12 +26,20 @@ const state = {
   frameCount: 0,
   fpsTimer: 0,
   centrifugeAngle: 0,
-  spinSpeed: 1.4,
+  spinSpeed: 1.6,
   conveyorOffset: 0,
-  paused: false,
+  score: 0,
+  integrity: 3,
+  maxIntegrity: 3,
+  oreCollected: 0,
+  oreTarget: 15,
+  spawnTimer: 0,
+  shakeTime: 0,
   keys: new Set(),
   pointer: { x: 0, y: 0, down: false },
   embers: [],
+  orbs: [],
+  particles: [],
 };
 
 function initEmbers() {
@@ -60,18 +68,34 @@ function showOverlay(overlay) {
   if (overlay) overlay.classList.remove("hidden");
 }
 
-function startGame(level = state.currentLevel) {
+function resetLevelState(level = state.currentLevel) {
   state.currentLevel = level;
+  state.spinSpeed = 1.4 + (level - 1) * 0.5;
+  state.score = 0;
+  state.integrity = state.maxIntegrity;
+  state.oreCollected = 0;
+  state.oreTarget = 10 + level * 5;
+  state.spawnTimer = 0;
+  state.shakeTime = 0;
+  state.orbs = [];
+  state.particles = [];
+}
+
+function startGame(level = state.currentLevel) {
+  resetLevelState(level);
   state.screen = "playing";
-  state.paused = false;
-  state.spinSpeed = 1.2 + (level - 1) * 0.6;
   showOverlay(null);
   inGameMenuBtn.classList.remove("hidden");
 }
 
+function restartGame() {
+  if (state.screen === "menu") return;
+  resetLevelState(state.currentLevel);
+  state.screen = "playing";
+}
+
 function returnToMenu() {
   state.screen = "menu";
-  state.paused = false;
   inGameMenuBtn.classList.add("hidden");
   showOverlay(mainMenu);
 }
@@ -95,10 +119,17 @@ function setupUI() {
 function setupInput() {
   window.addEventListener("keydown", (e) => {
     state.keys.add(e.code);
-    if (e.code === "Space" && state.screen === "playing") {
-      state.paused = !state.paused;
+    if (e.code === "Space" || e.code === "KeyP") {
+      if (state.screen === "playing") {
+        state.screen = "paused";
+      } else if (state.screen === "paused") {
+        state.screen = "playing";
+      }
     }
-    if (e.code === "Escape" && state.screen === "playing") {
+    if (e.code === "KeyR" && state.screen !== "menu") {
+      restartGame();
+    }
+    if (e.code === "Escape" && state.screen !== "menu") {
       returnToMenu();
     }
   });
@@ -112,12 +143,77 @@ function setupInput() {
     state.pointer.y = e.clientY;
   });
 
-  canvas.addEventListener("pointerdown", () => {
+  canvas.addEventListener("pointerdown", (e) => {
     state.pointer.down = true;
+    state.pointer.x = e.clientX;
+    state.pointer.y = e.clientY;
+
+    // Clicking an orb or hazard in-game: refine/deflect it!
+    if (state.screen === "playing") {
+      for (let i = state.orbs.length - 1; i >= 0; i--) {
+        const orb = state.orbs[i];
+        const dx = orb.x - e.clientX;
+        const dy = orb.y - e.clientY;
+        if (dx * dx + dy * dy <= (orb.r + 16) * (orb.r + 16)) {
+          if (orb.type === "hazard") {
+            spawnParticles(orb.x, orb.y, "#a855f7", 8);
+            state.score += 5;
+          } else {
+            spawnParticles(orb.x, orb.y, "#ffcf6b", 10);
+            state.score += 15;
+            state.oreCollected++;
+          }
+          state.orbs.splice(i, 1);
+          break;
+        }
+      }
+    }
   });
 
   window.addEventListener("pointerup", () => {
     state.pointer.down = false;
+  });
+}
+
+function spawnParticles(x, y, color, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 40 + Math.random() * 120;
+    state.particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: 2 + Math.random() * 3,
+      life: 0.4 + Math.random() * 0.3,
+      maxLife: 0.7,
+      color,
+    });
+  }
+}
+
+function spawnOrb() {
+  const cx = state.width / 2;
+  const cy = state.height * 0.47;
+  const spawnFromTop = Math.random() < 0.7;
+  const x = spawnFromTop
+    ? cx + (Math.random() - 0.5) * state.width * 0.45
+    : Math.random() < 0.5
+      ? state.width * 0.12
+      : state.width * 0.88;
+  const y = spawnFromTop ? state.height * 0.14 : state.height * 0.72;
+
+  const angle = Math.atan2(cy - y, cx - x);
+  const speed = 75 + state.currentLevel * 20 + Math.random() * 40;
+  const isHazard = Math.random() < Math.min(0.45, 0.2 + state.currentLevel * 0.06);
+
+  state.orbs.push({
+    x,
+    y,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    r: isHazard ? 11 : 9,
+    type: isHazard ? "hazard" : "amber",
   });
 }
 
@@ -131,21 +227,120 @@ function update(dt) {
     }
   }
 
-  if (state.screen === "playing" && state.paused) return;
+  if (state.screen === "menu") {
+    state.centrifugeAngle += 0.8 * dt;
+    state.conveyorOffset = (state.conveyorOffset + 35 * dt) % 24;
+    return;
+  }
+
+  if (state.screen !== "playing") return;
 
   state.elapsed += dt;
+  if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
 
-  if (state.screen === "playing") {
-    if (state.keys.has("ArrowUp") || state.keys.has("KeyW")) {
-      state.spinSpeed = Math.min(8, state.spinSpeed + 2 * dt);
-    }
-    if (state.keys.has("ArrowDown") || state.keys.has("KeyS")) {
-      state.spinSpeed = Math.max(0.2, state.spinSpeed - 2 * dt);
-    }
+  if (state.keys.has("ArrowUp") || state.keys.has("KeyW")) {
+    state.spinSpeed = Math.min(8, state.spinSpeed + 2.5 * dt);
+  }
+  if (state.keys.has("ArrowDown") || state.keys.has("KeyS")) {
+    state.spinSpeed = Math.max(0.3, state.spinSpeed - 2.5 * dt);
   }
 
   state.centrifugeAngle += state.spinSpeed * dt;
   state.conveyorOffset = (state.conveyorOffset + 45 * dt) % 24;
+
+  // Spawn orbs
+  state.spawnTimer -= dt;
+  if (state.spawnTimer <= 0) {
+    spawnOrb();
+    state.spawnTimer = Math.max(0.45, 1.3 - state.currentLevel * 0.18);
+  }
+
+  const cx = state.width / 2;
+  const cy = state.height * 0.47;
+  const radius = Math.min(state.width, state.height) * 0.21;
+
+  // Rotor capsule positions for sprite collision
+  const capsules = [];
+  const armCount = 6;
+  for (let i = 0; i < armCount; i++) {
+    const a = state.centrifugeAngle + (i * Math.PI * 2) / armCount;
+    capsules.push({
+      x: cx + Math.cos(a) * radius,
+      y: cy + Math.sin(a) * radius,
+      r: 10,
+    });
+  }
+
+  // Move orbs & check collisions
+  for (let i = state.orbs.length - 1; i >= 0; i--) {
+    const orb = state.orbs[i];
+    orb.x += orb.vx * dt;
+    orb.y += orb.vy * dt;
+
+    let hit = false;
+    for (const cap of capsules) {
+      const dx = orb.x - cap.x;
+      const dy = orb.y - cap.y;
+      const minDist = orb.r + cap.r;
+      if (dx * dx + dy * dy <= minDist * minDist) {
+        hit = true;
+        if (orb.type === "amber") {
+          state.score += 10;
+          state.oreCollected++;
+          spawnParticles(orb.x, orb.y, "#ffcf6b", 12);
+        } else {
+          state.integrity--;
+          state.shakeTime = 0.25;
+          spawnParticles(orb.x, orb.y, "#ef4444", 14);
+        }
+        break;
+      }
+    }
+
+    // Also check core collision
+    if (!hit) {
+      const dx = orb.x - cx;
+      const dy = orb.y - cy;
+      if (dx * dx + dy * dy <= (orb.r + 15) * (orb.r + 15)) {
+        hit = true;
+        if (orb.type === "amber") {
+          state.score += 15;
+          state.oreCollected++;
+          spawnParticles(cx, cy, "#ffcf6b", 12);
+        } else {
+          state.integrity--;
+          state.shakeTime = 0.25;
+          spawnParticles(cx, cy, "#ef4444", 14);
+        }
+      }
+    }
+
+    if (hit) {
+      state.orbs.splice(i, 1);
+      continue;
+    }
+
+    // Remove off-screen orbs
+    if (orb.x < -40 || orb.x > state.width + 40 || orb.y < -40 || orb.y > state.height + 40) {
+      state.orbs.splice(i, 1);
+    }
+  }
+
+  // Update particles
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const p = state.particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) state.particles.splice(i, 1);
+  }
+
+  // Check win/loss state
+  if (state.integrity <= 0) {
+    state.screen = "gameover";
+  } else if (state.oreCollected >= state.oreTarget) {
+    state.screen = "victory";
+  }
 }
 
 function drawCavernWalls(width, height) {
@@ -399,6 +594,11 @@ function render() {
 
   ctx.clearRect(0, 0, width, height);
 
+  ctx.save();
+  if (state.shakeTime > 0) {
+    ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+  }
+
   // Cavern background layers
   drawCavernWalls(width, height);
   drawGlowingCrystals(width, height);
@@ -416,13 +616,60 @@ function render() {
   drawOreContainers(width, height);
   drawCentrifugeMachinery(cx, cy, radius);
 
-  // HUD only when playing
-  if (state.screen === "playing") {
-    ctx.fillStyle = "rgba(247, 200, 115, 0.85)";
+  // Orbs & hazards
+  for (const orb of state.orbs) {
+    ctx.save();
+    ctx.fillStyle = orb.type === "amber" ? "#ffcf6b" : "#8b5cf6";
+    ctx.shadowColor = orb.type === "amber" ? "#ff9900" : "#ef4444";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(orb.x, orb.y, orb.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Particles
+  for (const p of state.particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // HUD & state overlays
+  if (state.screen !== "menu") {
+    ctx.fillStyle = "rgba(247, 200, 115, 0.9)";
     ctx.font = "14px monospace";
-    ctx.fillText(`AMBER CENTRIFUGE - LEVEL ${state.currentLevel}`, 20, 30);
-    ctx.fillText(`FPS: ${state.fps} | RPM-ish: ${(state.spinSpeed * 9.55).toFixed(1)}`, 20, 52);
-    ctx.fillText(`Controls: [W/S] Speed | [Space] ${state.paused ? "Resume" : "Pause"} | [Esc] Menu`, 20, 74);
+    ctx.fillText(`LEVEL ${state.currentLevel} | SCORE: ${state.score} | ORE: ${state.oreCollected}/${state.oreTarget} | INTEGRITY: ${"♦".repeat(Math.max(0, state.integrity))}`, 20, 30);
+    ctx.fillText(`FPS: ${state.fps} | [W/S] Speed | [Click] Collect/Deflect | [Space] Pause | [R] Restart | [Esc] Menu`, 20, 52);
+
+    if (state.screen === "paused" || state.screen === "gameover" || state.screen === "victory") {
+      ctx.fillStyle = "rgba(10, 5, 2, 0.72)";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffcf6b";
+      ctx.font = "bold 36px system-ui, sans-serif";
+      const title =
+        state.screen === "paused"
+          ? "PAUSED"
+          : state.screen === "gameover"
+            ? "CENTRIFUGE DAMAGED"
+            : "LEVEL COMPLETE!";
+      ctx.fillText(title, width / 2, height / 2 - 16);
+
+      ctx.fillStyle = "#e6be83";
+      ctx.font = "18px monospace";
+      const sub =
+        state.screen === "paused"
+          ? "Press [Space] to Resume | [R] to Restart"
+          : `Final Score: ${state.score} | Press [R] for Instant Restart | [Esc] for Menu`;
+      ctx.fillText(sub, width / 2, height / 2 + 24);
+      ctx.textAlign = "left";
+    }
   }
 }
 

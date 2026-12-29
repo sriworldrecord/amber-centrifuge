@@ -663,7 +663,7 @@ function update(dt) {
   }
 
   // Check win/loss state
-  if (state.integrity <= 0 || state.timeRemaining <= 0) {
+  if (state.integrity <= 0 || state.timeRemaining <= 0 || state.resinBuildups.length >= 4) {
     state.screen = "gameover";
   } else if (state.oreCollected >= state.oreTarget) {
     state.screen = "victory";
@@ -1263,7 +1263,9 @@ function render() {
           : state.screen === "gameover"
             ? state.timeRemaining <= 0
               ? "TIME EXPIRED - RETRY"
-              : "CENTRIFUGE DAMAGED - RETRY"
+              : state.resinBuildups.length >= 4
+                ? "RESIN OVERLOAD - RETRY"
+                : "CENTRIFUGE DAMAGED - RETRY"
             : `LEVEL ${state.currentLevel} COMPLETE!`;
       ctx.fillText(title, width / 2, height / 2 - 36);
 

@@ -532,7 +532,63 @@ function drawOreContainers(width, height) {
   }
 }
 
+function drawDensityDrum(x, y, r, angle, label) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Outer drum housing
+  ctx.fillStyle = "#241307";
+  ctx.strokeStyle = "#8a521d";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Rotating internal mechanical baffles
+  ctx.save();
+  ctx.rotate(angle);
+  ctx.strokeStyle = "rgba(247, 173, 59, 0.55)";
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * (r * 0.25), Math.sin(a) * (r * 0.25));
+    ctx.lineTo(Math.cos(a) * (r * 0.85), Math.sin(a) * (r * 0.85));
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Central input chamber
+  ctx.fillStyle = "#f7ad3b";
+  ctx.shadowColor = "#ff9900";
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = "rgba(255, 236, 179, 0.8)";
+  ctx.font = "10px monospace";
+  ctx.textAlign = "center";
+  ctx.fillText(label, 0, r + 14);
+  ctx.textAlign = "left";
+
+  ctx.restore();
+}
+
 function drawCentrifugeMachinery(cx, cy, radius) {
+  const drumOffset = radius * 1.45;
+  const drumRadius = radius * 0.42;
+
+  // Connecting transfer pipes between the two density drums and central chamber
+  ctx.strokeStyle = "#5c3412";
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(cx - drumOffset, cy);
+  ctx.lineTo(cx + drumOffset, cy);
+  ctx.stroke();
+
   // Support struts & base pedestal
   ctx.strokeStyle = "#5c3412";
   ctx.lineWidth = 10;
@@ -542,11 +598,28 @@ function drawCentrifugeMachinery(cx, cy, radius) {
   ctx.lineTo(cx + radius * 0.65, cy + radius * 1.15);
   ctx.stroke();
 
+  // Two connected density drums with counter-rotating mechanical animations
+  drawDensityDrum(cx - drumOffset, cy, drumRadius, state.centrifugeAngle * 1.3, "DRUM A");
+  drawDensityDrum(cx + drumOffset, cy, drumRadius, -state.centrifugeAngle * 1.3, "DRUM B");
+
+  // Outer collector ring (segmented rotating ring)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-state.centrifugeAngle * 0.5);
+  ctx.strokeStyle = "rgba(247, 173, 59, 0.45)";
+  ctx.lineWidth = 8;
+  ctx.setLineDash([22, 12]);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius + 22, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
   // Outer machinery housing ring
   ctx.strokeStyle = "#42240c";
-  ctx.lineWidth = 12;
+  ctx.lineWidth = 10;
   ctx.beginPath();
-  ctx.arc(cx, cy, radius + 14, 0, Math.PI * 2);
+  ctx.arc(cx, cy, radius + 12, 0, Math.PI * 2);
   ctx.stroke();
 
   // Rotating centrifuge rotor

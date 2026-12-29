@@ -935,28 +935,46 @@ function render() {
     const secs = Math.floor(state.timeRemaining % 60)
       .toString()
       .padStart(2, "0");
-    ctx.fillStyle = "rgba(247, 200, 115, 0.9)";
-    ctx.font = "14px monospace";
+    const remaining = Math.max(0, state.oreTarget - state.oreCollected);
+    const pct = Math.min(100, Math.round((state.oreCollected / Math.max(1, state.oreTarget)) * 100));
+
+    ctx.fillStyle = "rgba(247, 200, 115, 0.95)";
+    ctx.font = "bold 14px monospace";
     ctx.fillText(
-      `LEVEL ${state.currentLevel} | TIME: ${mins}:${secs} | SEPARATED ORE: ${state.oreCollected}/${state.oreTarget} | SCORE: ${state.score} | INTEGRITY: ${"♦".repeat(Math.max(0, state.integrity))}`,
+      `LEVEL ${state.currentLevel} | TIME: ${mins}:${secs} | COLLECTED: ${state.oreCollected} | REMAINING: ${remaining} | SCORE: ${state.score} | INTEGRITY: ${"♦".repeat(Math.max(0, state.integrity))}`,
       20,
-      30
+      28
     );
-    ctx.fillText(`FPS: ${state.fps} | [W/S] Rotor | [A/D or Drag/Wheel] Spin Drums | [Click] Collect | [Space] Pause | [R] Restart`, 20, 52);
+
+    ctx.fillStyle = "rgba(230, 190, 131, 0.9)";
+    ctx.font = "13px monospace";
+    ctx.fillText(
+      `OBJECTIVE: Separate ${state.oreTarget} mixed ores into Light (Drum A) & Heavy (Drum B) rings`,
+      20,
+      48
+    );
 
     // Separation progress bar
     const barX = 20;
-    const barY = 66;
-    const barW = 240;
-    const barH = 10;
+    const barY = 58;
+    const barW = 260;
+    const barH = 12;
     const progress = Math.min(1, state.oreCollected / Math.max(1, state.oreTarget));
     ctx.fillStyle = "rgba(43, 25, 11, 0.85)";
     ctx.fillRect(barX, barY, barW, barH);
     ctx.fillStyle = "#f7ad3b";
     ctx.fillRect(barX, barY, barW * progress, barH);
-    ctx.strokeStyle = "rgba(247, 173, 59, 0.6)";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(247, 173, 59, 0.65)";
+    ctx.lineWidth = 1.5;
     ctx.strokeRect(barX, barY, barW, barH);
+
+    ctx.fillStyle = "#ffcf6b";
+    ctx.font = "12px monospace";
+    ctx.fillText(`${pct}%`, barX + barW + 10, barY + 10);
+
+    ctx.fillStyle = "rgba(247, 200, 115, 0.75)";
+    ctx.font = "12px monospace";
+    ctx.fillText(`Controls: [W/S] Rotor | [A/D or Drag/Wheel] Spin Drums | [Click] Collect | [Space] Pause | [R] Restart`, 20, 88);
 
     if (state.screen === "paused" || state.screen === "gameover" || state.screen === "victory") {
       ctx.fillStyle = "rgba(10, 5, 2, 0.72)";

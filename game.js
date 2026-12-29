@@ -667,17 +667,25 @@ function drawGlowingCrystals(width, height) {
 
 function drawConveyorBelts(width, height) {
   const beltY = height * 0.76;
-  const beltH = 18;
   const leftBeltW = width * 0.28;
   const rightBeltX = width * 0.72;
   const rightBeltW = width * 0.28;
 
   const belts = [
-    { x: width * 0.08, y: beltY, w: leftBeltW - width * 0.04, dir: 1 },
-    { x: rightBeltX - width * 0.04, y: beltY, w: rightBeltW - width * 0.04, dir: 1 },
+    { x: width * 0.08, y: beltY, w: leftBeltW - width * 0.04, h: 18 },
+    { x: rightBeltX - width * 0.04, y: beltY, w: rightBeltW - width * 0.04, h: 18 },
   ];
 
+  // Additional upper-tier feeder conveyor belts in Level 2+
+  if (state.currentLevel >= 2) {
+    belts.push(
+      { x: width * 0.06, y: height * 0.34, w: width * 0.16, h: 14 },
+      { x: width * 0.78, y: height * 0.34, w: width * 0.16, h: 14 }
+    );
+  }
+
   for (const belt of belts) {
+    const beltH = belt.h;
     // Belt frame
     ctx.fillStyle = "#2b190b";
     ctx.strokeStyle = "#8a521d";
@@ -788,6 +796,57 @@ function drawDensityDrum(x, y, r, angle, label) {
   ctx.textAlign = "left";
 
   ctx.restore();
+}
+
+function drawAdvancedMachinery(width, height) {
+  if (state.currentLevel < 2) return;
+
+  // Overhead pressure pipes
+  ctx.strokeStyle = "#5c3412";
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(width * 0.18, height * 0.15);
+  ctx.lineTo(width * 0.82, height * 0.15);
+  ctx.stroke();
+
+  // Dual rotating auxiliary gears
+  const gearPositions = [
+    { x: width * 0.22, y: height * 0.24, r: 22, dir: 1 },
+    { x: width * 0.78, y: height * 0.24, r: 22, dir: -1 },
+  ];
+  for (const g of gearPositions) {
+    ctx.save();
+    ctx.translate(g.x, g.y);
+    ctx.rotate(state.centrifugeAngle * 0.8 * g.dir);
+    ctx.strokeStyle = "#8a521d";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, g.r, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (g.r - 6), Math.sin(a) * (g.r - 6));
+      ctx.lineTo(Math.cos(a) * (g.r + 6), Math.sin(a) * (g.r + 6));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Visible resin hazard seams on ceiling
+  if (state.resinDripsEnabled) {
+    const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 4);
+    ctx.save();
+    ctx.fillStyle = `rgba(245, 158, 11, ${0.45 + pulse * 0.4})`;
+    ctx.shadowColor = "#f59e0b";
+    ctx.shadowBlur = 12;
+    for (const rx of [width * 0.34, width * 0.5, width * 0.66]) {
+      ctx.beginPath();
+      ctx.arc(rx, height * 0.14, 7 + pulse * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 function drawCentrifugeMachinery(cx, cy, radius) {
@@ -925,6 +984,7 @@ function render() {
   }
 
   // Machinery & industrial props
+  drawAdvancedMachinery(width, height);
   drawConveyorBelts(width, height);
   drawOreContainers(width, height);
   drawCentrifugeMachinery(cx, cy, radius);

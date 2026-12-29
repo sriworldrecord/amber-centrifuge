@@ -145,6 +145,9 @@ function setupInput() {
     if (e.code === "KeyR" && state.screen !== "menu") {
       restartGame();
     }
+    if (e.code === "Enter" && state.screen === "victory") {
+      startGame(Math.min(3, state.currentLevel + 1));
+    }
     if (e.code === "Escape" && state.screen !== "menu") {
       returnToMenu();
     }
@@ -977,27 +980,40 @@ function render() {
     ctx.fillText(`Controls: [W/S] Rotor | [A/D or Drag/Wheel] Spin Drums | [Click] Collect | [Space] Pause | [R] Restart`, 20, 88);
 
     if (state.screen === "paused" || state.screen === "gameover" || state.screen === "victory") {
-      ctx.fillStyle = "rgba(10, 5, 2, 0.72)";
+      ctx.fillStyle = "rgba(10, 5, 2, 0.78)";
       ctx.fillRect(0, 0, width, height);
 
       ctx.textAlign = "center";
-      ctx.fillStyle = "#ffcf6b";
+      ctx.fillStyle = state.screen === "gameover" ? "#ef4444" : "#ffcf6b";
       ctx.font = "bold 36px system-ui, sans-serif";
       const title =
         state.screen === "paused"
           ? "PAUSED"
           : state.screen === "gameover"
-            ? "CENTRIFUGE DAMAGED"
-            : "LEVEL COMPLETE!";
-      ctx.fillText(title, width / 2, height / 2 - 16);
+            ? state.timeRemaining <= 0
+              ? "TIME EXPIRED - RETRY"
+              : "CENTRIFUGE DAMAGED - RETRY"
+            : `LEVEL ${state.currentLevel} COMPLETE!`;
+      ctx.fillText(title, width / 2, height / 2 - 36);
 
       ctx.fillStyle = "#e6be83";
       ctx.font = "18px monospace";
-      const sub =
-        state.screen === "paused"
-          ? "Press [Space] to Resume | [R] to Restart"
-          : `Final Score: ${state.score} | Press [R] for Instant Restart | [Esc] for Menu`;
-      ctx.fillText(sub, width / 2, height / 2 + 24);
+      if (state.screen === "paused") {
+        ctx.fillText("Press [Space] to Resume | [R] to Restart | [Esc] Menu", width / 2, height / 2 + 12);
+      } else {
+        ctx.fillText(
+          `Separated: ${state.oreCollected}/${state.oreTarget} (Light: ${state.lightCollected}, Heavy: ${state.heavyCollected}) | Score: ${state.score}`,
+          width / 2,
+          height / 2 + 8
+        );
+        ctx.fillStyle = "#ffcf6b";
+        ctx.font = "16px monospace";
+        const actionHint =
+          state.screen === "victory"
+            ? "Press [Enter] Next Level | [R] Replay | [Esc] Main Menu"
+            : "Press [R] Retry Level | [Esc] Main Menu";
+        ctx.fillText(actionHint, width / 2, height / 2 + 44);
+      }
       ctx.textAlign = "left";
     }
   }

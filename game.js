@@ -35,6 +35,8 @@ const state = {
   maxIntegrity: 3,
   oreCollected: 0,
   oreTarget: 15,
+  lightCollected: 0,
+  heavyCollected: 0,
   timeRemaining: 120, // 2-minute timer
   resinDripsEnabled: false,
   spawnTimer: 0,
@@ -83,6 +85,8 @@ function resetLevelState(level = state.currentLevel) {
   state.integrity = state.maxIntegrity;
   state.oreCollected = 0;
   state.oreTarget = 10 + level * 5;
+  state.lightCollected = 0;
+  state.heavyCollected = 0;
   state.timeRemaining = 120; // 2-minute timer
   state.resinDripsEnabled = level > 1; // No active resin drips in Level 1
   state.spawnTimer = 0;
@@ -425,6 +429,7 @@ function update(dt) {
       if (orb.type === "amber" && orb.density <= 1.1) {
         state.score += (orb.points || 10) + 10;
         state.oreCollected++;
+        state.lightCollected++;
         state.ringFlash.left = 0.35;
         state.ringFlash.leftColor = "#4ade80";
         addFeedback(orb.x, orb.y - 12, `+${(orb.points || 10) + 10} LIGHT RING!`, "#4ade80");
@@ -445,6 +450,7 @@ function update(dt) {
       if (orb.type === "amber" && orb.density > 1.1) {
         state.score += (orb.points || 15) + 10;
         state.oreCollected++;
+        state.heavyCollected++;
         state.ringFlash.right = 0.35;
         state.ringFlash.rightColor = "#4ade80";
         addFeedback(orb.x, orb.y - 12, `+${(orb.points || 15) + 10} HEAVY RING!`, "#4ade80");
@@ -743,8 +749,8 @@ function drawCentrifugeMachinery(cx, cy, radius) {
   ctx.stroke();
 
   // Two connected density drums driven by player drum controls + idle rotation
-  drawDensityDrum(cx - drumOffset, cy, drumRadius, state.centrifugeAngle * 0.5 + state.drumAngle, "DRUM A (LIGHT)");
-  drawDensityDrum(cx + drumOffset, cy, drumRadius, -state.centrifugeAngle * 0.5 - state.drumAngle, "DRUM B (HEAVY)");
+  drawDensityDrum(cx - drumOffset, cy, drumRadius, state.centrifugeAngle * 0.5 + state.drumAngle, `DRUM A (LIGHT: ${state.lightCollected})`);
+  drawDensityDrum(cx + drumOffset, cy, drumRadius, -state.centrifugeAngle * 0.5 - state.drumAngle, `DRUM B (HEAVY: ${state.heavyCollected})`);
 
   // Outer collector ring flash feedback
   if (state.ringFlash.left > 0) {
@@ -937,6 +943,20 @@ function render() {
       30
     );
     ctx.fillText(`FPS: ${state.fps} | [W/S] Rotor | [A/D or Drag/Wheel] Spin Drums | [Click] Collect | [Space] Pause | [R] Restart`, 20, 52);
+
+    // Separation progress bar
+    const barX = 20;
+    const barY = 66;
+    const barW = 240;
+    const barH = 10;
+    const progress = Math.min(1, state.oreCollected / Math.max(1, state.oreTarget));
+    ctx.fillStyle = "rgba(43, 25, 11, 0.85)";
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.fillStyle = "#f7ad3b";
+    ctx.fillRect(barX, barY, barW * progress, barH);
+    ctx.strokeStyle = "rgba(247, 173, 59, 0.6)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(barX, barY, barW, barH);
 
     if (state.screen === "paused" || state.screen === "gameover" || state.screen === "victory") {
       ctx.fillStyle = "rgba(10, 5, 2, 0.72)";

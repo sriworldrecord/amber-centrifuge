@@ -27,6 +27,8 @@ const state = {
   fpsTimer: 0,
   centrifugeAngle: 0,
   spinSpeed: 1.6,
+  drumAngle: 0,
+  drumSpin: 0,
   conveyorOffset: 0,
   score: 0,
   integrity: 3,
@@ -73,6 +75,8 @@ function showOverlay(overlay) {
 function resetLevelState(level = state.currentLevel) {
   state.currentLevel = level;
   state.spinSpeed = 1.4 + (level - 1) * 0.5;
+  state.drumAngle = 0;
+  state.drumSpin = 0;
   state.score = 0;
   state.integrity = state.maxIntegrity;
   state.oreCollected = 0;
@@ -143,9 +147,24 @@ function setupInput() {
   });
 
   canvas.addEventListener("pointermove", (e) => {
+    if (state.pointer.down && state.screen === "playing") {
+      const dx = e.clientX - state.pointer.x;
+      state.drumSpin = Math.max(-8, Math.min(8, state.drumSpin + dx * 0.04));
+    }
     state.pointer.x = e.clientX;
     state.pointer.y = e.clientY;
   });
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (state.screen === "playing") {
+        e.preventDefault();
+        state.drumSpin = Math.max(-8, Math.min(8, state.drumSpin + e.deltaY * 0.01));
+      }
+    },
+    { passive: false }
+  );
 
   canvas.addEventListener("pointerdown", (e) => {
     state.pointer.down = true;
@@ -270,6 +289,17 @@ function update(dt) {
     state.spinSpeed = Math.max(0.3, state.spinSpeed - 2.5 * dt);
   }
 
+  // Keyboard controls to spin the density drums (A/D or Left/Right)
+  if (state.keys.has("ArrowLeft") || state.keys.has("KeyA")) {
+    state.drumSpin = Math.max(-8, state.drumSpin - 10 * dt);
+  }
+  if (state.keys.has("ArrowRight") || state.keys.has("KeyD")) {
+    state.drumSpin = Math.min(8, state.drumSpin + 10 * dt);
+  }
+  // Smooth damping on drum spin
+  state.drumSpin *= Math.pow(0.25, dt);
+  state.drumAngle += state.drumSpin * dt;
+
   state.centrifugeAngle += state.spinSpeed * dt;
   state.conveyorOffset = (state.conveyorOffset + 45 * dt) % 24;
 
@@ -300,14 +330,25 @@ function update(dt) {
   for (let i = state.orbs.length - 1; i >= 0; i--) {
     const orb = state.orbs[i];
 
-    // Subtle centrifugal swirl when inside outer centrifuge radius
+    // Subtle centrifugal swirl & drum-driven density separation
     const dxCenter = orb.x - cx;
     const dyCenter = orb.y - cy;
     const distCenter = Math.hypot(dxCenter, dyCenter);
-    if (distCenter < radius * 1.35 && distCenter > 1) {
+    if (distCenter < radius * 1.55 && distCenter > 1) {
       const swirl = (state.spinSpeed * 18) / orb.density;
       orb.x += (-dyCenter / distCenter) * swirl * dt;
       orb.y += (dxCenter / distCenter) * swirl * dt;
+
+      // Drum rotation separates mixed ores by density (light vs heavy)
+      if (Math.abs(state.drumSpin) > 0.05) {
+        const sepForce = state.drumSpin * 28 * (1.2 - orb.density);
+        orb.x += sepForce * dt;
+        // Heavy hazards pushed outward when drums spin fast
+        if (orb.type === "hazard") {
+          orb.x += (dxCenter / distCenter) * Math.abs(state.drumSpin) * 16 * dt;
+          orb.y += (dyCenter / distCenter) * Math.abs(state.drumSpin) * 16 * dt;
+        }
+      }
     }
 
     orb.x += orb.vx * dt;
@@ -630,9 +671,9 @@ function drawCentrifugeMachinery(cx, cy, radius) {
   ctx.lineTo(cx + radius * 0.65, cy + radius * 1.15);
   ctx.stroke();
 
-  // Two connected density drums with counter-rotating mechanical animations
-  drawDensityDrum(cx - drumOffset, cy, drumRadius, state.centrifugeAngle * 1.3, "DRUM A");
-  drawDensityDrum(cx + drumOffset, cy, drumRadius, -state.centrifugeAngle * 1.3, "DRUM B");
+  // Two connected density drums driven by player drum controls + idle rotation
+  drawDensityDrum(cx - drumOffset, cy, drumRadius, state.centrifugeAngle * 0.5 + state.drumAngle, "DRUM A");
+  drawDensityDrum(cx + drumOffset, cy, drumRadius, -state.centrifugeAngle * 0.5 - state.drumAngle, "DRUM B");
 
   // Outer collector ring (segmented rotating ring)
   ctx.save();
@@ -791,7 +832,7 @@ function render() {
       20,
       30
     );
-    ctx.fillText(`FPS: ${state.fps} | [W/S] Speed | [Click] Separate/Deflect | [Space] Pause | [R] Restart | [Esc] Menu`, 20, 52);
+    ctx.fillText(`FPS: ${state.fps} | [W/S] Rotor | [A/D or Drag/Wheel] Spin Drums | [Click] Collect | [Space] Pause | [R] Restart`, 20, 52);
 
     if (state.screen === "paused" || state.screen === "gameover" || state.screen === "victory") {
       ctx.fillStyle = "rgba(10, 5, 2, 0.72)";

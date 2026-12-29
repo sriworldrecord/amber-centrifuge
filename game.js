@@ -458,6 +458,14 @@ function update(dt) {
     const distRight = Math.hypot(orb.x - (cx + drumOffset), orb.y - cy);
 
     if (distLeft <= collectorR) {
+      if (state.currentLevel >= 2 && Math.abs(state.drumSpin) < 0.8) {
+        state.ringFlash.left = 0.25;
+        state.ringFlash.leftColor = "#f59e0b";
+        addFeedback(orb.x, orb.y - 12, "SPIN DRUMS FASTER!", "#f59e0b");
+        orb.vx = -orb.vx * 0.8;
+        orb.vy = -orb.vy * 0.8;
+        continue;
+      }
       if (orb.type === "amber" && orb.density <= 1.1) {
         state.score += (orb.points || 10) + 10;
         state.oreCollected++;
@@ -479,6 +487,14 @@ function update(dt) {
     }
 
     if (distRight <= collectorR) {
+      if (state.currentLevel >= 2 && Math.abs(state.drumSpin) < 0.8) {
+        state.ringFlash.right = 0.25;
+        state.ringFlash.rightColor = "#f59e0b";
+        addFeedback(orb.x, orb.y - 12, "SPIN DRUMS FASTER!", "#f59e0b");
+        orb.vx = -orb.vx * 0.8;
+        orb.vy = -orb.vy * 0.8;
+        continue;
+      }
       if (orb.type === "amber" && orb.density > 1.1) {
         state.score += (orb.points || 15) + 10;
         state.oreCollected++;
@@ -1112,7 +1128,13 @@ function render() {
 
     ctx.fillStyle = "rgba(247, 200, 115, 0.75)";
     ctx.font = "12px monospace";
-    ctx.fillText(`Controls: [W/S] Rotor | [A/D or Drag/Wheel] Spin Drums | [Click] Collect | [Space] Pause | [R] Restart`, 20, 88);
+    const drumSpeedLabel = Math.abs(state.drumSpin).toFixed(1);
+    const drumStatus = state.currentLevel >= 2 && Math.abs(state.drumSpin) < 0.8 ? "LOW" : "OPTIMAL";
+    ctx.fillText(
+      `Controls: [W/S] Rotor | [A/D or Drag/Wheel] Drums (${drumSpeedLabel} ${drumStatus}) | [Click] Collect | [Space] Pause | [R] Restart`,
+      20,
+      88
+    );
 
     if (state.screen === "paused" || state.screen === "gameover" || state.screen === "victory") {
       ctx.fillStyle = "rgba(10, 5, 2, 0.78)";

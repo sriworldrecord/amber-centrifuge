@@ -248,6 +248,15 @@ function setupInput() {
   });
 }
 
+function triggerCentrifugeActivation(cx, cy, radius) {
+  state.centrifugeActivations++;
+  if (state.centrifugeActivations % 3 === 0) {
+    state.conveyorDir *= -1;
+    state.conveyorFlash = 0.6;
+    addFeedback(cx, cy + radius * 1.1, "CONVEYORS REVERSED!", "#38bdf8");
+  }
+}
+
 function addFeedback(x, y, text, color) {
   state.feedbackTexts.push({
     x,
@@ -441,12 +450,7 @@ function update(dt) {
         if (orb.type === "amber") {
           state.score += orb.points || 10;
           state.oreCollected++;
-          state.centrifugeActivations++;
-          if (state.centrifugeActivations % 3 === 0) {
-            state.conveyorDir *= -1;
-            state.conveyorFlash = 0.6;
-            addFeedback(cx, cy + radius * 1.1, "CONVEYORS REVERSED!", "#38bdf8");
-          }
+          triggerCentrifugeActivation(cx, cy, radius);
           spawnParticles(orb.x, orb.y, orb.color || "#ffcf6b", 12);
         } else {
           state.integrity--;
@@ -505,6 +509,7 @@ function update(dt) {
         state.score += (orb.points || 10) + 10;
         state.oreCollected++;
         state.lightCollected++;
+        triggerCentrifugeActivation(cx, cy, radius);
         state.ringFlash.left = 0.35;
         state.ringFlash.leftColor = "#4ade80";
         addFeedback(orb.x, orb.y - 12, `+${(orb.points || 10) + 10} LIGHT RING!`, "#4ade80");
@@ -540,6 +545,7 @@ function update(dt) {
         state.score += (orb.points || 15) + 10;
         state.oreCollected++;
         state.heavyCollected++;
+        triggerCentrifugeActivation(cx, cy, radius);
         state.ringFlash.right = 0.35;
         state.ringFlash.rightColor = "#4ade80";
         addFeedback(orb.x, orb.y - 12, `+${(orb.points || 15) + 10} HEAVY RING!`, "#4ade80");

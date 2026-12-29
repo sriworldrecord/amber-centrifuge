@@ -488,7 +488,7 @@ function update(dt) {
   state.spawnTimer -= dt;
   if (state.spawnTimer <= 0) {
     spawnOrb();
-    state.spawnTimer = level === 1 ? 1.5 : 1.25;
+    state.spawnTimer = state.currentLevel === 1 ? 1.5 : 1.25;
   }
 
   // Spawn moving hardening resin drips at a gentle pace (Level 2+)

@@ -521,27 +521,59 @@ function update(dt) {
     }
   }
 
-  // Spawn moving hardening resin drips (Level 2+)
+  // Spawn moving hardening resin drips at varying intervals (Level 2+)
   if (state.resinDripsEnabled) {
     state.dripTimer -= dt;
     if (state.dripTimer <= 0) {
       spawnResinDrip();
-      state.dripTimer = Math.max(0.9, 2.4 - state.currentLevel * 0.45);
+      const baseInterval = Math.max(0.8, 2.2 - state.currentLevel * 0.4);
+      state.dripTimer = baseInterval * (0.6 + Math.random() * 0.9);
     }
   }
 
-  // Move resin drips & check centrifuge collision
+  // Move resin drips & check collisions with core, rotor capsules, and density drums
+  const drumOffset = radius * 1.45;
+  const drumRadius = radius * 0.42;
   for (let i = state.resinDrips.length - 1; i >= 0; i--) {
     const drip = state.resinDrips[i];
     drip.y += drip.vy * dt;
     drip.hardened = Math.min(1, drip.hardened + 0.35 * dt);
 
-    const distCore = Math.hypot(drip.x - cx, drip.y - cy);
-    if (distCore <= radius * 0.45) {
-      state.integrity = Math.max(0, state.integrity - 1);
-      state.spinSpeed = Math.max(0.4, state.spinSpeed * 0.65);
-      state.shakeTime = 0.25;
+    let hitHazard = false;
+
+    // Core collision
+    if (Math.hypot(drip.x - cx, drip.y - cy) <= radius * 0.45) {
+      hitHazard = true;
+      state.spinSpeed = Math.max(0.4, state.spinSpeed * 0.6);
       addFeedback(drip.x, drip.y - 12, "RESIN JAM!", "#ef4444");
+    }
+
+    // Rotor capsule collision
+    if (!hitHazard) {
+      for (const cap of capsules) {
+        if (Math.hypot(drip.x - cap.x, drip.y - cap.y) <= drip.r + cap.r) {
+          hitHazard = true;
+          state.spinSpeed = Math.max(0.4, state.spinSpeed * 0.7);
+          addFeedback(drip.x, drip.y - 12, "ROTOR GUMMED!", "#ef4444");
+          break;
+        }
+      }
+    }
+
+    // Density drum collision (Drum A & Drum B)
+    if (!hitHazard) {
+      const hitLeftDrum = Math.hypot(drip.x - (cx - drumOffset), drip.y - cy) <= drumRadius + drip.r;
+      const hitRightDrum = Math.hypot(drip.x - (cx + drumOffset), drip.y - cy) <= drumRadius + drip.r;
+      if (hitLeftDrum || hitRightDrum) {
+        hitHazard = true;
+        state.drumSpin = 0;
+        addFeedback(drip.x, drip.y - 12, "DRUM GUMMED!", "#ef4444");
+      }
+    }
+
+    if (hitHazard) {
+      state.integrity = Math.max(0, state.integrity - 1);
+      state.shakeTime = 0.25;
       spawnParticles(drip.x, drip.y, "#92400e", 14);
       state.resinDrips.splice(i, 1);
       continue;

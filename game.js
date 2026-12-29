@@ -33,6 +33,8 @@ const state = {
   maxIntegrity: 3,
   oreCollected: 0,
   oreTarget: 15,
+  timeRemaining: 120, // 2-minute timer
+  resinDripsEnabled: false,
   spawnTimer: 0,
   shakeTime: 0,
   keys: new Set(),
@@ -75,6 +77,8 @@ function resetLevelState(level = state.currentLevel) {
   state.integrity = state.maxIntegrity;
   state.oreCollected = 0;
   state.oreTarget = 10 + level * 5;
+  state.timeRemaining = 120; // 2-minute timer
+  state.resinDripsEnabled = level > 1; // No active resin drips in Level 1
   state.spawnTimer = 0;
   state.shakeTime = 0;
   state.orbs = [];
@@ -236,6 +240,7 @@ function update(dt) {
   if (state.screen !== "playing") return;
 
   state.elapsed += dt;
+  state.timeRemaining = Math.max(0, state.timeRemaining - dt);
   if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
 
   if (state.keys.has("ArrowUp") || state.keys.has("KeyW")) {
@@ -259,9 +264,9 @@ function update(dt) {
   const cy = state.height * 0.47;
   const radius = Math.min(state.width, state.height) * 0.21;
 
-  // Rotor capsule positions for sprite collision
+  // Rotor capsule positions for sprite collision (2-node centrifuge in Level 1)
   const capsules = [];
-  const armCount = 6;
+  const armCount = state.currentLevel === 1 ? 2 : 6;
   for (let i = 0; i < armCount; i++) {
     const a = state.centrifugeAngle + (i * Math.PI * 2) / armCount;
     capsules.push({
@@ -336,7 +341,7 @@ function update(dt) {
   }
 
   // Check win/loss state
-  if (state.integrity <= 0) {
+  if (state.integrity <= 0 || state.timeRemaining <= 0) {
     state.screen = "gameover";
   } else if (state.oreCollected >= state.oreTarget) {
     state.screen = "victory";
@@ -555,7 +560,7 @@ function drawCentrifugeMachinery(cx, cy, radius) {
   ctx.arc(0, 0, radius, 0, Math.PI * 2);
   ctx.stroke();
 
-  const armCount = 6;
+  const armCount = state.currentLevel === 1 ? 2 : 6;
   for (let i = 0; i < armCount; i++) {
     const angle = (i * Math.PI * 2) / armCount;
     const x = Math.cos(angle) * radius;
@@ -641,10 +646,18 @@ function render() {
 
   // HUD & state overlays
   if (state.screen !== "menu") {
+    const mins = Math.floor(state.timeRemaining / 60);
+    const secs = Math.floor(state.timeRemaining % 60)
+      .toString()
+      .padStart(2, "0");
     ctx.fillStyle = "rgba(247, 200, 115, 0.9)";
     ctx.font = "14px monospace";
-    ctx.fillText(`LEVEL ${state.currentLevel} | SCORE: ${state.score} | ORE: ${state.oreCollected}/${state.oreTarget} | INTEGRITY: ${"♦".repeat(Math.max(0, state.integrity))}`, 20, 30);
-    ctx.fillText(`FPS: ${state.fps} | [W/S] Speed | [Click] Collect/Deflect | [Space] Pause | [R] Restart | [Esc] Menu`, 20, 52);
+    ctx.fillText(
+      `LEVEL ${state.currentLevel} | TIME: ${mins}:${secs} | SEPARATED ORE: ${state.oreCollected}/${state.oreTarget} | SCORE: ${state.score} | INTEGRITY: ${"♦".repeat(Math.max(0, state.integrity))}`,
+      20,
+      30
+    );
+    ctx.fillText(`FPS: ${state.fps} | [W/S] Speed | [Click] Separate/Deflect | [Space] Pause | [R] Restart | [Esc] Menu`, 20, 52);
 
     if (state.screen === "paused" || state.screen === "gameover" || state.screen === "victory") {
       ctx.fillStyle = "rgba(10, 5, 2, 0.72)";

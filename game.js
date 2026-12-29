@@ -30,6 +30,9 @@ const state = {
   drumAngle: 0,
   drumSpin: 0,
   conveyorOffset: 0,
+  conveyorDir: 1,
+  centrifugeActivations: 0,
+  conveyorFlash: 0,
   score: 0,
   integrity: 3,
   maxIntegrity: 3,
@@ -84,6 +87,9 @@ function resetLevelState(level = state.currentLevel) {
   state.spinSpeed = 1.4 + (level - 1) * 0.5;
   state.drumAngle = 0;
   state.drumSpin = 0;
+  state.conveyorDir = 1;
+  state.centrifugeActivations = 0;
+  state.conveyorFlash = 0;
   state.score = 0;
   state.integrity = state.maxIntegrity;
   state.oreCollected = 0;
@@ -350,6 +356,7 @@ function update(dt) {
   if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
   if (state.ringFlash.left > 0) state.ringFlash.left = Math.max(0, state.ringFlash.left - dt);
   if (state.ringFlash.right > 0) state.ringFlash.right = Math.max(0, state.ringFlash.right - dt);
+  if (state.conveyorFlash > 0) state.conveyorFlash = Math.max(0, state.conveyorFlash - dt);
 
   if (state.keys.has("ArrowUp") || state.keys.has("KeyW")) {
     state.spinSpeed = Math.min(8, state.spinSpeed + 2.5 * dt);
@@ -370,7 +377,7 @@ function update(dt) {
   state.drumAngle += state.drumSpin * dt;
 
   state.centrifugeAngle += state.spinSpeed * dt;
-  state.conveyorOffset = (state.conveyorOffset + 45 * dt) % 24;
+  state.conveyorOffset = (state.conveyorOffset + 45 * state.conveyorDir * dt + 24) % 24;
 
   // Spawn orbs
   state.spawnTimer -= dt;
@@ -434,6 +441,12 @@ function update(dt) {
         if (orb.type === "amber") {
           state.score += orb.points || 10;
           state.oreCollected++;
+          state.centrifugeActivations++;
+          if (state.centrifugeActivations % 3 === 0) {
+            state.conveyorDir *= -1;
+            state.conveyorFlash = 0.6;
+            addFeedback(cx, cy + radius * 1.1, "CONVEYORS REVERSED!", "#38bdf8");
+          }
           spawnParticles(orb.x, orb.y, orb.color || "#ffcf6b", 12);
         } else {
           state.integrity--;
@@ -778,8 +791,8 @@ function drawConveyorBelts(width, height) {
     const beltH = belt.h;
     // Belt frame
     ctx.fillStyle = "#2b190b";
-    ctx.strokeStyle = "#8a521d";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = state.conveyorFlash > 0 ? "#38bdf8" : "#8a521d";
+    ctx.lineWidth = state.conveyorFlash > 0 ? 3 : 2;
     ctx.beginPath();
     ctx.roundRect(belt.x, belt.y, belt.w, beltH, 8);
     ctx.fill();
@@ -1218,8 +1231,9 @@ function render() {
     ctx.font = "12px monospace";
     const drumSpeedLabel = Math.abs(state.drumSpin).toFixed(1);
     const drumStatus = state.currentLevel >= 2 && Math.abs(state.drumSpin) < 0.8 ? "LOW" : "OPTIMAL";
+    const convStatus = state.conveyorDir === 1 ? "FORWARD (▶▶)" : "REVERSED (◀◀)";
     ctx.fillText(
-      `Controls: [W/S] Rotor | [A/D or Drag/Wheel] Drums (${drumSpeedLabel} ${drumStatus}) | [Click] Collect | [Space] Pause | [R] Restart`,
+      `Controls: [W/S] Rotor | [A/D or Drag/Wheel] Drums (${drumSpeedLabel} ${drumStatus}) | CONVEYOR: ${convStatus}`,
       20,
       88
     );

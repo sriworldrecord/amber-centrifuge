@@ -1,3 +1,73 @@
+// Web Audio API Synthesizer (Ambient Cavern Music & SFX)
+let audioCtx = null;
+let musicOsc = null;
+let musicGain = null;
+let audioMuted = false;
+
+function initAudio() {
+  if (audioCtx) {
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return;
+  }
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContext) return;
+  audioCtx = new AudioContext();
+
+  // Subtle ambient cavern drone
+  musicOsc = audioCtx.createOscillator();
+  musicGain = audioCtx.createGain();
+  musicOsc.type = "sine";
+  musicOsc.frequency.value = 65; // Deep C2 cavern hum
+  musicGain.gain.value = audioMuted ? 0 : 0.04;
+  musicOsc.connect(musicGain);
+  musicGain.connect(audioCtx.destination);
+  musicOsc.start();
+}
+
+function playSfx(type) {
+  if (!audioCtx || audioMuted) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  if (type === "collect") {
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  } else if (type === "error") {
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(65, now + 0.2);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.start(now);
+    osc.stop(now + 0.23);
+  } else if (type === "reverse") {
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(300, now);
+    osc.frequency.exponentialRampToValueAtTime(480, now + 0.18);
+    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.start(now);
+    osc.stop(now + 0.21);
+  } else if (type === "victory") {
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.setValueAtTime(554, now + 0.1);
+    osc.frequency.setValueAtTime(659, now + 0.2);
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    osc.start(now);
+    osc.stop(now + 0.46);
+  }
+}
+
 // Amber Centrifuge - Core Game Loop & Main Menu
 
 const canvas = document.getElementById("gameCanvas");
@@ -111,6 +181,7 @@ function resetLevelState(level = state.currentLevel) {
 }
 
 function startGame(level = state.currentLevel) {
+  initAudio();
   resetLevelState(level);
   state.screen = "playing";
   showOverlay(null);
@@ -179,6 +250,10 @@ function setupInput() {
     }
     if (e.code === "Enter" && state.screen === "victory") {
       startGame(Math.min(3, state.currentLevel + 1));
+    }
+    if (e.code === "KeyM") {
+      audioMuted = !audioMuted;
+      if (musicGain) musicGain.gain.value = audioMuted ? 0 : 0.04;
     }
     if (e.code === "Escape" && state.screen !== "menu") {
       returnToMenu();
@@ -273,6 +348,7 @@ function triggerCentrifugeActivation(cx, cy, radius) {
   if (state.centrifugeActivations % 3 === 0) {
     state.conveyorDir *= -1;
     state.conveyorFlash = 0.6;
+    playSfx("reverse");
     addFeedback(cx, cy + radius * 1.1, "CONVEYORS REVERSED!", "#38bdf8");
   }
 }
@@ -529,6 +605,7 @@ function update(dt) {
         state.score += (orb.points || 10) + 10;
         state.oreCollected++;
         state.lightCollected++;
+        playSfx("collect");
         triggerCentrifugeActivation(cx, cy, radius);
         state.ringFlash.left = 0.35;
         state.ringFlash.leftColor = "#4ade80";
@@ -537,6 +614,7 @@ function update(dt) {
       } else {
         state.integrity = Math.max(0, state.integrity - 1);
         state.shakeTime = 0.25;
+        playSfx("error");
         state.ringFlash.left = 0.35;
         state.ringFlash.leftColor = "#ef4444";
         addFeedback(orb.x, orb.y - 12, "WRONG RING!", "#ef4444");
@@ -565,6 +643,7 @@ function update(dt) {
         state.score += (orb.points || 15) + 10;
         state.oreCollected++;
         state.heavyCollected++;
+        playSfx("collect");
         triggerCentrifugeActivation(cx, cy, radius);
         state.ringFlash.right = 0.35;
         state.ringFlash.rightColor = "#4ade80";
@@ -573,6 +652,7 @@ function update(dt) {
       } else {
         state.integrity = Math.max(0, state.integrity - 1);
         state.shakeTime = 0.25;
+        playSfx("error");
         state.ringFlash.right = 0.35;
         state.ringFlash.rightColor = "#ef4444";
         addFeedback(orb.x, orb.y - 12, orb.type === "hazard" ? "SLAG CONTAMINATION!" : "WRONG RING!", "#ef4444");
@@ -646,6 +726,7 @@ function update(dt) {
     if (hitHazard) {
       state.integrity = Math.max(0, state.integrity - 1);
       state.shakeTime = 0.25;
+      playSfx("error");
       spawnParticles(drip.x, drip.y, "#92400e", 14);
       state.resinDrips.splice(i, 1);
       continue;
@@ -685,8 +766,10 @@ function update(dt) {
   // Check win/loss state
   if (state.integrity <= 0 || state.timeRemaining <= 0 || state.resinBuildups.length >= 4) {
     state.screen = "gameover";
+    playSfx("error");
   } else if (state.oreCollected >= state.oreTarget) {
     state.screen = "victory";
+    playSfx("victory");
     const nextLevel = Math.min(3, state.currentLevel + 1);
     if (nextLevel > state.unlockedLevel) {
       state.unlockedLevel = nextLevel;

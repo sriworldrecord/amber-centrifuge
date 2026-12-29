@@ -1238,10 +1238,16 @@ function render() {
     const drumSpeedLabel = Math.abs(state.drumSpin).toFixed(1);
     const drumStatus = state.currentLevel >= 2 && Math.abs(state.drumSpin) < 0.8 ? "LOW" : "OPTIMAL";
     const convStatus = state.conveyorDir === 1 ? "FORWARD (▶▶)" : "REVERSED (◀◀)";
+    const reversalCount = Math.floor(state.centrifugeActivations / 3);
     ctx.fillText(
       `Controls: [W/S] Rotor | [A/D or Drag/Wheel] Drums (${drumSpeedLabel} ${drumStatus}) | CONVEYOR: ${convStatus}`,
       20,
       88
+    );
+    ctx.fillText(
+      `ACTIVATIONS: ${state.centrifugeActivations} | REVERSALS: ${reversalCount} | RESIN DRIPS: ${state.resinDrips.length} | BUILDUPS: ${state.resinBuildups.length}`,
+      20,
+      106
     );
 
     if (state.screen === "paused" || state.screen === "gameover" || state.screen === "victory") {
